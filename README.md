@@ -1,5 +1,8 @@
 # dioxus.nix
 
+[![CI](https://img.shields.io/github/actions/workflow/status/sagikazarmark/dioxus.nix/ci.yaml?style=flat-square)](https://github.com/sagikazarmark/dioxus.nix/actions/workflows/ci.yaml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/sagikazarmark/dioxus.nix/badge?style=flat-square)](https://securityscorecards.dev/viewer/?uri=github.com/sagikazarmark/dioxus.nix)
+
 Build [Dioxus](https://dioxuslabs.com/) 0.7 applications with Nixpkgs'
 `rustPlatform`. Nix vendors Cargo dependencies and selects the tools from
 `Cargo.lock`. `dx` compiles the client and server, processes assets and
@@ -317,3 +320,7 @@ checks the desktop asset path and installer outputs. On x86_64 Linux the
 checks also cross-compile ARM64 servers and run a musl fullstack bundle in a
 Bubblewrap namespace without `/nix/store`. Use
 `nix flake check --no-build --all-systems` to evaluate all declared systems.
+
+GitHub Actions runs the checks on x86_64 Linux, ARM64 Linux and Apple Silicon.
+It also runs the ARM64 servers built on x86_64 Linux on fresh Linux and macOS
+runners without Nix, checking the rendered page and its stylesheet over HTTP.
