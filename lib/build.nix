@@ -133,8 +133,13 @@ lib.extendMkDerivation {
         allowedLibraries = args.allowedLibraries or null;
         extraTargets = optional web "wasm32-unknown-unknown";
       };
-      # After rewriting Mach-O asset references dx 0.7 always invokes
-      # codesign, even for servers cross-compiled on Linux.
+      # dx 0.7 re-signs Mach-O files after rewriting asset references.
+      # Native macOS builds also lack /usr/bin/codesign in the Nix sandbox.
+      darwinTarget =
+        if rustTarget == null then
+          stdenv.hostPlatform.isDarwin
+        else
+          lib.hasSuffix "-apple-darwin" rustTarget;
       adhocCodesign = writeShellScriptBin "codesign" ''
         if [[ $# != 4 || $1 != --force || $2 != --sign || $3 != - ]]; then
           echo 'dioxus.nix: only ad hoc signing is supported' >&2
@@ -296,7 +301,9 @@ lib.extendMkDerivation {
         python3
       ]
       ++ optional useBuild jq
-      ++ optional (portable && target.os == "darwin") adhocCodesign
+      ++ optional (
+        darwinTarget && (server || (web && fullstack != false) || bundlePlatform == "macos")
+      ) adhocCodesign
       ++ optional web wasmBindgenCli
       ++ optional linuxDesktop pkg-config
       ++ optional (package && linuxDesktop) wrapGAppsHook3
