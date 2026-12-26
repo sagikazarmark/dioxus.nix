@@ -1,0 +1,12 @@
+[package]
+name = "desktop-assets"
+version = "0.1.0"
+edition = "2021"
+description = "Dioxus desktop asset smoke test"
+license = "MIT"
+
+[dependencies]
+dioxus = { version = "=0.7.10", default-features = false, features = ["asset"] }
+
+[features]
+desktop = []

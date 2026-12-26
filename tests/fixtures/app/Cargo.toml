@@ -1,0 +1,14 @@
+[package]
+name = "hello-fullstack"
+version.workspace = true
+edition = "2021"
+
+[dependencies]
+dioxus = { version = "=0.7.10", features = ["fullstack"] }
+shared = { path = "../shared" }
+wasm-bindgen = "=0.2.130"
+
+[features]
+web = ["dioxus/web"]
+server = ["dioxus/server"]
+ssg = []

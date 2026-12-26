@@ -1,0 +1,6 @@
+inputs:
+  dioxus:
+    url: github:sagikazarmark/dioxus.nix
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
