@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  # Cachix requires USER, which Depot's Linux runners do not set.
+  USER: runner
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Nix and devenv
+        uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
+        with:
+          build-shell: false
+
+      - name: Evaluate the flake on all supported systems
+        run: nix flake check --no-build --all-systems --no-update-lock-file
+
+      - name: Check Nix formatting
+        run: git ls-files -z '*.nix' | xargs -0 nix fmt -- --check
+
+      - name: Lint GitHub Actions and Depot workflows
+        run: nix shell --inputs-from . nixpkgs#actionlint -c actionlint .github/workflows/*.yaml .depot/workflows/*.yaml
+
+  build:
+    name: Build (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [depot-ubuntu-24.04-16, depot-ubuntu-24.04-arm-16, depot-macos-26]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Nix and devenv
+        uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
+        with:
+          build-shell: false
+          cachix-cache: ${{ vars.CACHIX_CACHE }}
+          cachix-auth-token: ${{ github.event_name != 'pull_request' && secrets.CACHIX_AUTH_TOKEN || '' }}
+          cachix-skip-push: ${{ github.event_name == 'pull_request' }}
+
+      - name: Build and test Dioxus applications and bundles
+        run: nix flake check --no-update-lock-file --max-jobs ${{ matrix.runner == 'depot-macos-26' && 2 || 4 }} --cores 4 -L
+
+      - name: Collect the cross-compiled ARM64 servers and assets
+        if: matrix.runner == 'depot-ubuntu-24.04-16'
+        run: |
+          mkdir dist
+          for bundle in portableLinux portableDarwin; do
+            out=$(nix build --no-link --print-out-paths ".#checks.x86_64-linux.$bundle")
+            cp -RL "$out" "dist/$bundle"
+          done
+
+      - name: Upload the ARM64 server bundles
+        if: matrix.runner == 'depot-ubuntu-24.04-16'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: servers
+          path: dist/
+          if-no-files-found: error
+
+  runtime:
+    name: Run without Nix (${{ matrix.runner }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: depot-ubuntu-24.04-arm
+            bundle: portableLinux
+          - runner: depot-macos-26
+            bundle: portableDarwin
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the ARM64 server bundles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: servers
+          path: dist
+
+      - name: Run the server and verify the rendered page and stylesheet
+        run: |
+          chmod +x dist/${{ matrix.bundle }}/server
+          python3 tests/check-bundles.py dist/${{ matrix.bundle }}

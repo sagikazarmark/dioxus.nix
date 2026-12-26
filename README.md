@@ -321,6 +321,6 @@ checks also cross-compile ARM64 servers and run a musl fullstack bundle in a
 Bubblewrap namespace without `/nix/store`. Use
 `nix flake check --no-build --all-systems` to evaluate all declared systems.
 
-GitHub Actions runs the checks on x86_64 Linux, ARM64 Linux and Apple Silicon.
-It also runs the ARM64 servers built on x86_64 Linux on fresh Linux and macOS
-runners without Nix, checking the rendered page and its stylesheet over HTTP.
+GitHub Actions and Depot CI run the checks on x86_64 Linux, ARM64 Linux and
+Apple Silicon. Both build ARM64 servers on x86_64 Linux and run them on fresh
+Linux and macOS runners without Nix, checking the page and stylesheet over HTTP.

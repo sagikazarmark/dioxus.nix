@@ -32,8 +32,8 @@ jobs:
       - name: Check Nix formatting
         run: git ls-files -z '*.nix' | xargs -0 nix fmt -- --check
 
-      - name: Lint GitHub Actions workflows
-        run: nix shell --inputs-from . nixpkgs#actionlint -c actionlint
+      - name: Lint GitHub Actions and Depot workflows
+        run: nix shell --inputs-from . nixpkgs#actionlint -c actionlint .github/workflows/*.yaml .depot/workflows/*.yaml
 
   build:
     name: Build (${{ matrix.runner }})
