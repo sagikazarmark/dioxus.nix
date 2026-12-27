@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import sys
@@ -34,7 +35,7 @@ def serve(command):
         host, port = sock.getsockname()
     url = f"http://{host}:{port}"
     env = dict(os.environ, IP=host, PORT=str(port))
-    with subprocess.Popen(command, env=env) as server:
+    with subprocess.Popen(command, env=env, start_new_session=True) as server:
         try:
             deadline = time.monotonic() + 10
             while True:
@@ -42,17 +43,25 @@ def serve(command):
                     page = urlopen(url, timeout=5).read().decode()
                     break
                 except URLError:
-                    if server.poll() is not None or time.monotonic() >= deadline:
+                    if server.poll() is not None:
+                        raise RuntimeError(f"{command} exited with status {server.returncode}") from None
+                    if time.monotonic() >= deadline:
                         raise
                     time.sleep(0.05)
             yield url, page
         finally:
-            server.terminate()
+            # PRoot waits for the server, so stop the whole process group.
+            if server.poll() is None:
+                os.killpg(server.pid, signal.SIGTERM)
+                try:
+                    server.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    os.killpg(server.pid, signal.SIGKILL)
 
 
 if __name__ == "__main__":
     if len(sys.argv) in (2, 3):
-        # A server-only bundle, optionally launched via its bin/<pname> link.
+        # A server-only bundle, optionally launched via its bin/<pname> entry.
         bundle = Path(sys.argv[1])
         command = sys.argv[2:] or [bundle / "server"]
         css, = bundle.glob("public/assets/*.css")

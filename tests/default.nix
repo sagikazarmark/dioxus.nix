@@ -202,11 +202,12 @@ in
   inherit portableWeb;
   portableLinux = servers.aarch64-linux-glibc;
   portableDarwin = servers.aarch64-darwin;
-  # Only the deployment tree, /dev and /proc are visible to the server.
+  # PRoot works on runners that disallow nested user namespaces.
   portableRuntime = pkgs.runCommand "check-portable-server" { } ''
+    mkdir -p root/{dev,proc,app}
     ${pkgs.python3}/bin/python ${./check_bundles.py} ${web} ${portableWeb} ${ssg} \
-      ${pkgs.lib.getExe pkgs.bubblewrap} --die-with-parent --proc /proc --dev /dev \
-      --ro-bind ${portableWeb} /app --chdir / /app/server
+      ${pkgs.lib.getExe pkgs.proot} -r "$PWD/root" -b /dev -b /proc \
+      -b ${portableWeb}:/app -w / /app/server
     touch "$out"
   '';
 }
