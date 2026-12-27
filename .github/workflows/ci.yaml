@@ -61,6 +61,10 @@ jobs:
       - name: Build and test Dioxus applications and bundles
         run: nix flake check --no-update-lock-file --max-jobs 2 --cores 2 -L
 
+      - name: Generate the starter project and build it with Nix and devenv
+        if: matrix.runner == 'ubuntu-latest'
+        run: bash tests/template.sh
+
       - name: Collect the cross-compiled ARM64 servers and assets
         if: matrix.runner == 'ubuntu-latest'
         run: |
@@ -108,4 +112,4 @@ jobs:
       - name: Run the server and verify the rendered page and stylesheet
         run: |
           chmod +x dist/${{ matrix.bundle }}/server
-          python3 tests/check-bundles.py dist/${{ matrix.bundle }}
+          python3 tests/check_bundles.py dist/${{ matrix.bundle }}
