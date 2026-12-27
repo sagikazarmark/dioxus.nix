@@ -5,6 +5,7 @@
   portableRust,
   rcodesign,
   writeShellScriptBin,
+  makeWrapper,
   dioxusCli,
   wasmBindgenCli,
   dx,
@@ -78,6 +79,9 @@ lib.extendMkDerivation {
       ];
       linuxDesktop = desktop && stdenv.hostPlatform.isLinux;
       package = kind == "package";
+      # On macOS current_exe() can return the symlink in bin/, so Dioxus
+      # looks for bin/public. Launch the server by its actual libexec path.
+      wrapServer = package && (server || web) && stdenv.hostPlatform.isDarwin;
       installer = !web && !server && !package;
       useBuild = ssg || server || (!web && package);
       cli = if web then dx else dxNative;
@@ -224,7 +228,7 @@ lib.extendMkDerivation {
               )
             }
             test -x "$exe"
-            ln -s "$exe" "$out/bin/$pname"
+            ${if wrapServer then "makeWrapper" else "ln -s"} "$exe" "$out/bin/$pname"
           '';
     in
     assert lib.assertMsg (builtins.elem buildType [
@@ -301,6 +305,7 @@ lib.extendMkDerivation {
         python3
       ]
       ++ optional useBuild jq
+      ++ optional wrapServer makeWrapper
       ++ optional (
         darwinTarget && (server || (web && fullstack != false) || bundlePlatform == "macos")
       ) adhocCodesign

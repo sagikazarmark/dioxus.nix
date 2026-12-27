@@ -182,7 +182,7 @@ and commit `devenv.lock`.
 | `buildDioxusBundle` | `ssg = true;` | Prerendered `public/` only |
 | `buildDioxusPackage` | `platform = "desktop";` (default) | `bin/<pname>` on Linux, `Applications/*.app` on macOS |
 | `buildDioxusPackage` | `platform = "server";` | Native server in `bin/<pname>` |
-| `buildDioxusPackage` | `platform = "web"; fullstack = true;` | `bin/<pname>` linked to the server beside `public/` in `libexec/<pname>/` |
+| `buildDioxusPackage` | `platform = "web"; fullstack = true;` | `bin/<pname>` launches the server beside `public/` in `libexec/<pname>/` |
 
 SSG runs `dx build --fullstack --ssg`. Your server must expose
 `/static_routes` and write the prerendered pages to `public/`; see the
@@ -313,12 +313,24 @@ linker and SDK. Signing is a separate release step.
 
 ## Checks
 
-`nix flake check` exercises tool selection, the devenv module, independent
-and workspace builds with different bindgen pins, optimizer failure handling,
-server and asset requests over loopback, and nested static routes. Linux also
-checks the desktop asset path and installer outputs. On x86_64 Linux the
-checks also cross-compile ARM64 servers and run a musl fullstack bundle in a
-Bubblewrap namespace without `/nix/store`. Use
+`nix flake check` exercises tool selection, independent and workspace builds
+with different bindgen pins, optimizer failure handling, installed servers,
+asset requests over loopback and nested static routes. Linux checks desktop
+assets and unpacks the `.deb` and `.rpm` installers. macOS checks the `.app`
+executable, metadata and resources.
+
+On x86_64 Linux, `nix build .#checks.x86_64-linux.browser` runs the browser
+checks separately. Playwright loads the starter project, a site served under
+`/docs/`, a split fullstack workspace and two pinned upstream apps
+([SQLite Repr](https://github.com/torymur/sqlite-repr) and
+[Dev Widgets](https://github.com/esimkowitz/dev-widgets)) in Chromium.
+It checks rendering, hydration, clicks and stylesheets. The full suite also
+renders Dev Widgets in a native WebKit window under Xvfb, compares independent
+web builds, cross-compiles ARM64 servers and runs a musl fullstack bundle in
+a PRoot filesystem without `/nix/store`.
+
+Run `bash tests/template.sh` to generate the starter project and build it
+with both Nix and devenv against the checkout. Use
 `nix flake check --no-build --all-systems` to evaluate all declared systems.
 
 GitHub Actions and Depot CI run the checks on x86_64 Linux, ARM64 Linux and

@@ -1,5 +1,5 @@
 [workspace]
-members = ["app", "shared"]
+members = ["app", "backend", "frontend", "shared"]
 exclude = ["standalone"]
 resolver = "2"
 
@@ -8,3 +8,6 @@ version = "0.1.0"
 
 [profile.release]
 opt-level = 0
+
+[profile.integration]
+inherits = "release"
