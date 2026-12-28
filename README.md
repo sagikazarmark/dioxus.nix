@@ -44,6 +44,40 @@ Run `result/server` from any directory. Keep `public/` next to it. Omit
 bundle that includes one. Commit `Cargo.lock` and add all source and asset
 files to Git so Nix can see them.
 
+## Cache compiled dependencies
+
+For CI builds, opt in on `buildDioxusBundle` or `buildDioxusPackage`:
+
+```nix
+let
+  site = platform.buildDioxusBundle (project // {
+    platform = "web";
+    cacheDependencies = true;
+  });
+in {
+  default = site;
+  deps = site.cargoArtifacts;
+}
+```
+
+`dx` first builds a minimal Cargo workspace generated with Crane. The real
+build reuses its compiled dependencies, then processes the application's
+assets and produces the requested bundle. Rust source edits can reuse the
+dependency build. Changes to the lockfile, features, profile, toolchain or
+target can require a new one. The first build also pays for the extra step.
+
+Publish `.#deps` to Cachix if your CI only pushes selected outputs, e.g.
+`nix build --no-link --print-out-paths .#deps | cachix push "$CACHIX_CACHE"`.
+Pushing the final site alone won't include build-only dependencies.
+
+For explicit reuse pass `cargoArtifacts = platform.buildDepsOnly args;`
+with the same project and build settings (specify `platform` for native
+packages). `cargoArtifacts = null;` disables caching even when opted in.
+Use local sources with a lockfile and the default Cargo target directory.
+For fetched sources or projects needing additional configuration, supply a
+`dummySrc` containing a minimal buildable workspace with matching manifests,
+lockfile and a working Dioxus entry point. This skips automatic stub generation.
+
 ## Project layout
 
 `projectArgs` reads the package name and version from `Cargo.toml`, including
@@ -283,7 +317,7 @@ hoc signatures; distribution signing and notarization are separate steps.
 For ordinary Cargo binaries and `cdylib` crates, use
 `platform.portableRust.buildRustPackage` or create the same independent scope
 with `dioxus.lib.makePortableRustPlatform { inherit pkgs rustToolchain; }`.
-See the [shared API and PHP extension example](https://github.com/sagikazarmark/portable-rust.nix/blob/v0.1.0/docs/api.md).
+See the [shared API and PHP extension example](https://github.com/sagikazarmark/portable-rust.nix/blob/v0.3.0/docs/api.md).
 
 For Nix-native cross builds, pass a `pkgsCross` package set. Build tools come
 from `buildPackages`; the Rust target defaults to the host platform for native

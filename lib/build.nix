@@ -21,7 +21,7 @@
   linuxdeploy,
   nsis,
 }:
-kind:
+kind: depsOnly:
 lib.extendMkDerivation {
   constructDrv = rustPlatform.buildRustPackage;
   excludeDrvArgNames = [
@@ -83,7 +83,7 @@ lib.extendMkDerivation {
       # looks for bin/public. Launch the server by its actual libexec path.
       wrapServer = package && (server || web) && stdenv.hostPlatform.isDarwin;
       installer = !web && !server && !package;
-      useBuild = ssg || server || (!web && package);
+      useBuild = depsOnly || ssg || server || (!web && package);
       cli = if web then dx else dxNative;
       inherit (lib)
         optional
@@ -153,13 +153,10 @@ lib.extendMkDerivation {
       '';
       inherit
         (import ./flags.nix { inherit lib; } {
-          inherit
-            args
-            platform
-            useBuild
-            fullstack
-            ssg
-            ;
+          inherit platform useBuild;
+          args = if depsOnly then args // { packageTypes = [ ]; } else args;
+          fullstack = if depsOnly && ssg then true else fullstack;
+          ssg = !depsOnly && ssg;
           triple = rustTarget;
         })
         flags
@@ -175,11 +172,13 @@ lib.extendMkDerivation {
         + " ${escapeShellArgs overrides}";
       # --json-output is a stream of tracing events. Only the final event
       # describes the completed targets; the others can be very large.
-      buildAndStage = ''
+      buildDx = ''
         if ! ${runDx} > "$TMPDIR/dx.log"; then
           jq -Rr 'fromjson? | .message // .json' "$TMPDIR/dx.log" >&2
           exit 1
         fi
+      '';
+      buildAndStage = buildDx + ''
         artifact=$(jq -Rer 'fromjson? | .json? | fromjson? | .BuildsFinished.client.path // empty' "$TMPDIR/dx.log") || {
           echo 'dioxus.nix: dx did not report a BuildsFinished client path' >&2
           tail -10 "$TMPDIR/dx.log" >&2
@@ -261,7 +260,9 @@ lib.extendMkDerivation {
       "dioxus.nix: use buildDioxusBundle for static sites and installers; web packages require fullstack = true";
     assert lib.assertMsg
       (
-        if installer then
+        if depsOnly && installer && packageTypes == [ ] then
+          true
+        else if installer then
           formats ? ${bundlePlatform}
           && packageTypes != [ ]
           && lib.all (f: builtins.elem f formats.${bundlePlatform}) packageTypes
@@ -288,12 +289,14 @@ lib.extendMkDerivation {
     assert lib.assertMsg (!web || wasmBindgenCli != null) "dioxus.nix: web builds need wasmBindgenCli";
     lib.optionalAttrs portable (
       strategy.defaults
-      // strategy.artifactAttrs {
-        path = "$out/server";
-        release = buildType == "release";
-        postFixup = args.postFixup or "";
-        postInstallCheck = args.postInstallCheck or "";
-      }
+      // lib.optionalAttrs (!depsOnly) (
+        strategy.artifactAttrs {
+          path = "$out/server";
+          release = buildType == "release";
+          postFixup = args.postFixup or "";
+          postInstallCheck = args.postInstallCheck or "";
+        }
+      )
     )
     // {
       inherit buildAndTestSubdir;
@@ -337,7 +340,7 @@ lib.extendMkDerivation {
           mkdir -p "$HOME" "$DX_HOME/tools"
           ${optionalString portable strategy.preBuild}
           ${stage}
-          ${optionalString installer (
+          ${optionalString (installer && !depsOnly) (
             import ./installer.nix {
               target = bundlePlatform;
               inherit
@@ -365,22 +368,34 @@ lib.extendMkDerivation {
           ''}
           (
             ${optionalString (buildAndTestSubdir != null) "cd ${escapeShellArg buildAndTestSubdir}"}
-            ${if useBuild then buildAndStage else runDx}
+            ${
+              if depsOnly then
+                buildDx
+              else if useBuild then
+                buildAndStage
+              else
+                runDx
+            }
           )
           if [[ -f "$DX_OPT_FAILURE" ]]; then
             echo "dioxus.nix: wasm-opt failed with status $(cat "$DX_OPT_FAILURE")" >&2
             exit 1
           fi
-          ${optionalString web ''
-            test -s "$dxStage/public/index.html"
-            ${optionalString (fullstack == true && !ssg) ''test -x "$dxStage/server"''}
-            ${optionalString (fullstack == false) ''
-              if [[ -e "$dxStage/server" ]]; then
-                echo 'dioxus.nix: dx detected a fullstack app despite fullstack = false' >&2
-                exit 1
-              fi
-            ''}
-          ''}
+          ${
+            if depsOnly then
+              "rm -rf ${escapeShellArg (if cargoRoot == null then "target/dx" else "${cargoRoot}/target/dx")}"
+            else
+              optionalString web ''
+                test -s "$dxStage/public/index.html"
+                ${optionalString (fullstack == true && !ssg) ''test -x "$dxStage/server"''}
+                ${optionalString (fullstack == false) ''
+                  if [[ -e "$dxStage/server" ]]; then
+                    echo 'dioxus.nix: dx detected a fullstack app despite fullstack = false' >&2
+                    exit 1
+                  fi
+                ''}
+              ''
+          }
           runHook postBuild
         '';
       installPhase =
