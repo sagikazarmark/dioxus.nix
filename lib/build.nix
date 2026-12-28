@@ -340,15 +340,16 @@ lib.extendMkDerivation {
           mkdir -p "$HOME" "$DX_HOME/tools"
           ${optionalString portable strategy.preBuild}
           ${stage}
-          ${optionalString (installer && !depsOnly) (
+          ${optionalString installer (
             import ./installer.nix {
               target = bundlePlatform;
+              packageTypes = if depsOnly then [ ] else packageTypes;
               inherit
                 lib
+                depsOnly
                 stdenv
                 linuxdeploy
                 nsis
-                packageTypes
                 bundleTools
                 rustTarget
                 ;

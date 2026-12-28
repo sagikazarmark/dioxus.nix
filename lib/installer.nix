@@ -7,6 +7,7 @@
   nsis,
   target,
   packageTypes,
+  depsOnly,
   bundleTools,
   rustTarget,
 }:
@@ -61,15 +62,17 @@ optionalString (rustTarget != null) ''
   export ANDROID_HOME=${required "androidSdk"} ANDROID_NDK_HOME=${required "androidNdk"}
   export ANDROID_SDK_ROOT="$ANDROID_HOME" JAVA_HOME=${required "jdk"}
   export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+  test -x "$JAVA_HOME/bin/java"
+  test -d "$ANDROID_HOME/platforms"
+  test -d "$ANDROID_NDK_HOME/toolchains"
+''
++ optionalString (target == "android" && !depsOnly) ''
   export GRADLE_USER_HOME="$TMPDIR/gradle"
   mkdir -p "$GRADLE_USER_HOME"
   cp -RL ${required "gradleCache"}/. "$GRADLE_USER_HOME/"
   chmod -R u+w "$GRADLE_USER_HOME"
   mkdir -p "$GRADLE_USER_HOME/init.d"
   echo 'gradle.startParameter.offline = true' > "$GRADLE_USER_HOME/init.d/offline.gradle"
-  test -x "$JAVA_HOME/bin/java"
-  test -d "$ANDROID_HOME/platforms"
-  test -d "$ANDROID_NDK_HOME/toolchains"
   test -d "$GRADLE_USER_HOME/wrapper/dists"
 ''
 + optionalString (target == "ios") ''

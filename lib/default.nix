@@ -73,6 +73,9 @@ lib.makeScope newScope (
             package = args.client.cargoPackage or (args.cargoPackage or args.pname);
             subdir = args.buildAndTestSubdir or (args.cargoRoot or null);
           in
+          assert lib.assertMsg (
+            platform != "web" || package != null
+          ) "dioxus.nix: cached web builds need a non-null client cargoPackage or a custom dummySrc";
           lib.optionalString (platform == "web") ''
             (
               ${lib.optionalString (subdir != null) "cd ${lib.escapeShellArg subdir}"}

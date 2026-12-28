@@ -74,6 +74,9 @@ For explicit reuse pass `cargoArtifacts = platform.buildDepsOnly args;`
 with the same project and build settings (specify `platform` for native
 packages). `cargoArtifacts = null;` disables caching even when opted in.
 Use local sources with a lockfile and the default Cargo target directory.
+For web builds, keep the default package name or set `client.cargoPackage`
+to the client crate name. Automatic stub generation cannot infer the package
+when the selected `cargoPackage` is explicitly `null`.
 For fetched sources or projects needing additional configuration, supply a
 `dummySrc` containing a minimal buildable workspace with matching manifests,
 lockfile and a working Dioxus entry point. This skips automatic stub generation.
