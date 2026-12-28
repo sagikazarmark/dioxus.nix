@@ -117,7 +117,7 @@ let
     in
     pkgs.callPackage ./. (
       {
-        inherit (portableRustLib) makePortableRustPlatform;
+        inherit (portableRustLib) makePortableRustPlatform makeCargoArtifacts;
         inherit (tools)
           zig
           binaryen

@@ -3,6 +3,7 @@
   buildPackages,
   newScope,
   makePortableRustPlatform,
+  makeCargoArtifacts,
   rustPlatform,
   rustToolchain ? null,
   zig ? buildPackages.zig,
@@ -58,6 +59,37 @@ lib.makeScope newScope (
             --prefix PATH : ${lib.makeBinPath tools}
         '';
     build = self.callPackage ./build.nix { };
+    cached =
+      kind:
+      makeCargoArtifacts { pkgs = buildPackages; } {
+        build = build kind false;
+        buildDeps = build kind true;
+        # wasm-bindgen needs a real Web entry point. Leave the other workspace
+        # members (including proc macros and build scripts) to Crane.
+        prepareDummy =
+          args:
+          let
+            platform = args.platform or (if kind == "package" then "desktop" else "web");
+            package = args.client.cargoPackage or (args.cargoPackage or args.pname);
+            subdir = args.buildAndTestSubdir or (args.cargoRoot or null);
+          in
+          assert lib.assertMsg (
+            platform != "web" || package != null
+          ) "dioxus.nix: cached web builds need a non-null client cargoPackage or a custom dummySrc";
+          lib.optionalString (platform == "web") ''
+            (
+              ${lib.optionalString (subdir != null) "cd ${lib.escapeShellArg subdir}"}
+              cargo metadata --format-version 1 --no-deps --frozen |
+                jq -er --arg package ${lib.escapeShellArg package} '
+                  .packages[] | select(.name == $package) | .targets[]
+                  | select(.kind[0] == "bin" or .kind[0] == "example") | .src_path
+                ' | while IFS= read -r entry; do
+                  echo 'use dioxus::prelude::*; fn main() { dioxus::launch(|| rsx! { div {} }); }' > "$entry"
+                done
+            )
+          '';
+      };
+    bundles = cached "bundle";
   in
   {
     inherit
@@ -75,8 +107,9 @@ lib.makeScope newScope (
     inherit (portableRust) mkTarget targets;
     dx = wrapDx true;
     dxNative = wrapDx false;
-    buildDioxusBundle = build "bundle";
-    buildDioxusPackage = build "package";
+    buildDioxusBundle = bundles.build;
+    buildDioxusPackage = (cached "package").build;
+    inherit (bundles) buildDepsOnly;
     buildDioxusBundles =
       { args, targets }:
       let

@@ -60,13 +60,11 @@ let
       };
     }
   );
-  web = (platformFor standalone).buildDioxusBundle (
-    standalone
-    // {
-      fullstack = false;
-      basePath = "/docs/";
-    }
-  );
+  webArgs = standalone // {
+    fullstack = false;
+    basePath = "/docs/";
+  };
+  web = (platformFor standalone).buildDioxusBundle webArgs;
   ssg = platform.buildDioxusBundle (
     app
     // {
@@ -173,9 +171,22 @@ in
   inherit (realWorld) sqliteRepr devWidgets desktopRuntime;
   reproducibility =
     let
-      rebuilt = web.overrideAttrs { name = "web-rebuilt"; };
+      rebuilt = (platformFor standalone).buildDioxusBundle (
+        webArgs
+        // {
+          cacheDependencies = true;
+          preBuild = ''
+            test -n "$(find standalone/target -name 'libdioxus-*.rlib' -print -quit)"
+            touch before-build
+          '';
+          postBuild = ''
+            test -z "$(find standalone/target -name 'libdioxus-*.rlib' -newer before-build -print -quit)"
+          '';
+        }
+      );
     in
     assert web.drvPath != rebuilt.drvPath;
+    assert rebuilt.cargoArtifacts.drvPath == ((platformFor standalone).buildDepsOnly webArgs).drvPath;
     pkgs.runCommand "compare-dioxus-web-builds" { } ''
       diff -r ${web} ${rebuilt}
       touch "$out"

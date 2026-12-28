@@ -6,7 +6,7 @@
     inputs.nixpkgs.follows = "nixpkgs";
   };
   inputs.portable-rust = {
-    url = "github:sagikazarmark/portable-rust.nix/v0.1.0";
+    url = "github:sagikazarmark/portable-rust.nix/v0.3.0";
     inputs.nixpkgs.follows = "nixpkgs";
     inputs.rust-overlay.follows = "rust-overlay";
   };

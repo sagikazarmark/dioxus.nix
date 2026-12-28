@@ -71,6 +71,20 @@ let
     wasmBindgenCli = throw "native builds must not evaluate wasmBindgenCli";
   };
   installer = args: (native.buildDioxusBundle (desktop // args)).buildPhase;
+  androidDeps = native.buildDepsOnly (
+    desktop
+    // {
+      platform = "android";
+      target = "aarch64-linux-android";
+      packageTypes = [ "apk" ];
+      bundleTools = {
+        androidSdk = "/sdk";
+        androidNdk = "/ndk";
+        jdk = "/jdk";
+        gradleCache = throw "dependency builds must not require Gradle packaging tools";
+      };
+    }
+  );
   bundle = args: explicit.buildDioxusBundle (app // args);
   arm = explicit.targets.aarch64-linux-musl;
   custom = explicit.mkTarget {
@@ -153,6 +167,19 @@ assert lib.hasInfix
   split.buildPhase;
 assert fails (bundle { server.dxFlags = [ "--target=bad" ]; }).drvPath;
 assert fails (bundle { server.cargoExtraArgs = [ "--quiet" ]; }).drvPath;
+assert fails
+  (bundle {
+    cacheDependencies = true;
+    client.cargoPackage = null;
+  }).drvPath;
+assert fails
+  (bundle {
+    cacheDependencies = true;
+    cargoPackage = null;
+  }).drvPath;
+assert (bundle { client.cargoPackage = null; }).drvPath != "";
+assert lib.hasInfix "ANDROID_HOME=/sdk ANDROID_NDK_HOME=/ndk" androidDeps.buildPhase;
+assert lib.hasInfix "JAVA_HOME=/jdk" androidDeps.buildPhase;
 assert fails
   (bundle {
     bin = "app";
